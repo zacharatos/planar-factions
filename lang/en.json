@@ -7,7 +7,8 @@
     },
     "Common": {
       "Party": "the party",
-      "Member": "member"
+      "Member": "member",
+      "Heroes": "the heroes"
     },
     "Attitude": {
       "hostile": "Hostile",
@@ -133,7 +134,15 @@
       "SyncPage": "Update the page",
       "CopyMarkdown": "Copy as Markdown",
       "PageHint": "The page is rebuilt a moment after every change. It is GM only, and with Planar Codex it exports with your notes.",
-      "Language": "Switch this window between English and Greek (only for you)"
+      "Language": "Switch this window between English and Greek (only for you)",
+      "TookPart": "Who took part:",
+      "PartyLeft": "Factions that still hold Renown for the whole party: {n}.",
+      "ShareParty": "Give it to the heroes",
+      "SharePick": "Each hero you tick ends with at least the party's Renown. The party's own score is then cleared.",
+      "DiceUsed": "Faction die used:",
+      "GiveUse": "Give the use back now",
+      "DieDown": "Wear the die down one size",
+      "DieFill": "Fill the die back up"
     },
     "Standing": {
       "Title": "Our standing",
@@ -204,7 +213,8 @@
       "Left": "{who} left {faction}",
       "Contact": "New contact: {name}",
       "EntryAdded": "{kind} with {with}: {what}",
-      "EntryStatus": "{what}: {from} → {to}"
+      "EntryStatus": "{what}: {from} → {to}",
+      "Die": "{who}: {faction} die, {die} rolled {result} (now {to})"
     },
     "Chat": {
       "Speaker": "Factions",
@@ -260,12 +270,13 @@
       "Shown": "Opened on {n} players' screens.",
       "NoPlayers": "No players are connected.",
       "Synced": "Page updated.",
-      "Copied": "Copied to the clipboard."
+      "Copied": "Copied to the clipboard.",
+      "RenownMany": "{who}: Renown with {faction} {delta}"
     },
     "Settings": {
       "track": {
         "Name": "Track renown for",
-        "Hint": "The 2024 DMG lets you track renown per character, for the party as one, or both.",
+        "Hint": "The 2024 DMG lets you track renown per character, for the party as one, or both. Faction dice need the heroes.",
         "both": "The party and each hero",
         "party": "The party only",
         "heroes": "Each hero only"
@@ -294,7 +305,53 @@
         "Name": "My language for Planar Factions",
         "Hint": "Only for you, without changing Foundry's language.",
         "World": "The world's default"
+      },
+      "dice": {
+        "Name": "Faction dice",
+        "Hint": "Renown lends each hero a die for checks with the faction's skills. Needs a pack that gives factions a die, and Renown tracked for each hero."
+      },
+      "sheetTab": {
+        "Name": "Factions on the character sheet",
+        "Hint": "A tab on every character sheet with that hero's Renown, ranks, dice, feats and debts. Reopen a sheet after changing this."
       }
+    },
+    "Dice": {
+      "Label": "Faction die",
+      "None": "None",
+      "Hint": "Say in one sentence how they help you. Once per Long Rest.",
+      "UsedHint": "Your faction die is used. It comes back after a Long Rest.",
+      "Ready": "You can use one faction die before your next Long Rest.",
+      "AnyTool": "any tool check",
+      "HelpsWith": "Helps with: {skills}",
+      "EmptyShort": "empty",
+      "EmptyHint": "Empty. It fills back to {full} when you gain Renown with them or pay a debt you owe them.",
+      "WornHint": "Worn down from {full}. It fills up when you gain Renown with them or pay a debt you owe them.",
+      "FullHint": "Full size",
+      "Blocked": "withheld",
+      "BlockedHint": "They are Hostile: they lend you nothing.",
+      "Shrinks": "The die wears down to {die}.",
+      "Empties": "The die is empty. They have done enough for you for now.",
+      "WantsFavour": "They want a small favour back.",
+      "SmallFavour": "A small favour",
+      "Steady": "{feat}: the die doesn't wear down.",
+      "AddDebt": "Add the small debt to the ledger",
+      "DebtAdded": "In the ledger",
+      "SharedReason": "from the party's Renown",
+      "Help": "Each faction that values you lends you a die. Before a check with one of its skills, say how it helps and pick it in the roll window: once per Long Rest. On a 2 the die shrinks one size; on a 1 it shrinks and they ask a favour. Gain Renown with them or pay a debt you owe them, and it is full again."
+    },
+    "Feat": {
+      "Locked": "(join them and reach Renown {n})",
+      "Steady": "On {skill}, this faction's die never wears down."
+    },
+    "Pick": {
+      "Title": "Who took part?",
+      "Ok": "Apply"
+    },
+    "Sheet": {
+      "Tab": "Factions",
+      "Empty": "No faction knows you yet.",
+      "Hidden": "The players don't see this yet.",
+      "Open": "Open our standing"
     }
   }
 }

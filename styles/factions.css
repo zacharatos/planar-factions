@@ -91,7 +91,7 @@
 
 .planar-factions .pf-heroes { list-style: none; margin: 6px 0 0; padding: 0; }
 .planar-factions .pf-heroes li { padding: 2px 0; }
-.planar-factions .pf-heroes li.me strong { color: var(--pf-accent); }
+.planar-factions .pf-heroes li.me > strong { color: var(--pf-accent); }
 
 /* Chat */
 .planar-factions-card p { margin: 2px 0; }
@@ -110,3 +110,26 @@ span.pf-ref-hidden { display: none; }
 /* EN/ΕΛ: this user's language for the module */
 .planar-factions button.pf-lang { flex: 0 0 auto; width: auto; padding: 0 8px; font-weight: bold; }
 .planar-factions .pf-tabs .pf-lang { margin-left: auto; }
+
+/* Faction dice and feats */
+.planar-factions .pf-die { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--pf-accent); font-weight: bold; white-space: nowrap; }
+.planar-factions .pf-die i { color: var(--pf-accent); }
+.planar-factions .pf-die.worn { border-style: dashed; }
+.planar-factions .pf-die.off { border-color: var(--pf-line); color: var(--pf-muted); font-weight: normal; }
+.planar-factions .pf-die.off i { color: inherit; }
+.planar-factions .pf-dieskills { margin: 4px 0; font-size: 0.9em; }
+.planar-factions .pf-feat { margin: 6px 0; padding: 4px 8px; border-left: 3px solid var(--pf-line); font-size: 0.9em; color: var(--pf-muted); }
+.planar-factions .pf-feat.on { border-left-color: var(--pf-accent); color: inherit; }
+.planar-factions .pf-feat p { margin: 2px 0; }
+.planar-factions .pf-share { border-color: var(--pf-accent); }
+.planar-factions .pf-pick { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+.planar-factions-card .pf-worn { color: var(--pf-hostile); }
+
+/* The Factions tab on the character sheet */
+.planar-factions.pf-sheet .pf-use { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--pf-accent); }
+.planar-factions.pf-sheet .pf-use.off { border-color: var(--pf-line); color: var(--pf-muted); }
+.planar-factions.pf-sheet .pf-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 2px; }
+.planar-factions.pf-sheet .pf-give { display: inline-flex; gap: 4px; margin-left: auto; }
+.planar-factions.pf-sheet .pf-give button { width: auto; min-width: 30px; height: 24px; padding: 0 6px; }
+.planar-factions.pf-sheet .pf-foot { margin-top: 12px; text-align: center; }
+.planar-factions.pf-sheet .pf-foot button { width: auto; padding: 0 12px; }

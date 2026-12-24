@@ -8,6 +8,10 @@
 //             the ledger of debts and favours, and a history of every change.
 // Renown follows the optional rule in the 2024 Dungeon Master's Guide (Ch. 3, Renown): a score that never drops
 // below 0, recognition at 3+, ranks and perks at thresholds the pack sets.
+//
+// Faction dice (this module's own rule) sit on top: a hero's renown with a faction gives that hero a die for checks
+// with the faction's skills. The die's size comes from the renown; how worn it is lives on the hero's actor (a flag),
+// so a player's own client can write it.
 
 export const PACK_SCHEMA = 1;
 export const STATE_SCHEMA = 1;
@@ -34,6 +38,14 @@ export const AWARDS = [
 export const LEVEL_RENOWN = [[1, 1], [3, 3], [5, 10], [11, 25], [17, 50]];
 /** DMG Recognition: members are Friendly toward a character with this much renown. */
 export const RECOGNITION = 3;
+
+/** Faction dice: the sizes, and the renown each size needs. */
+export const DIE_SIZES = [4, 6, 8, 10, 12];
+export const DIE_LADDER = [[1, 4], [3, 6], [10, 8], [25, 10], [50, 12]];
+/** A member with this much renown has the faction's feat. */
+export const FEAT_RENOWN = 3;
+/** The value in a die's skill list that stands for every tool check. */
+export const TOOL_CHECK = "tool";
 
 export function escapeHTML(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -122,6 +134,80 @@ export function levelRenown(level) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Faction dice                                                        */
+/* ------------------------------------------------------------------ */
+
+/** What a hero's actor remembers about their dice: { used, wear: { [factionId]: sizes lost }, last }. */
+export function normalizeDice(d) {
+  const wear = {};
+  for (const [id, n] of Object.entries(d?.wear ?? {})) if (Number(n) > 0) wear[id] = Math.floor(Number(n));
+  return { used: !!d?.used, wear, last: d?.last ?? null };
+}
+
+/** The unworn size for a renown score: members roll one size bigger (d12 at most). 0 without renown. */
+export function fullDie(score, member = false) {
+  let i = -1;
+  for (const [min] of DIE_LADDER) if (score >= min) i++;
+  return i < 0 ? 0 : DIE_SIZES[Math.min(i + (member ? 1 : 0), DIE_SIZES.length - 1)];
+}
+
+/** A hero's die with a faction, or null if there is none. size 0 = empty. */
+export function dieOf(def, { score = 0, member = false, attitude = "indifferent", wear = 0 } = {}) {
+  const full = def?.die ? fullDie(score, member) : 0;
+  if (!full) return null;
+  const size = DIE_SIZES[DIE_SIZES.indexOf(full) - Math.max(0, wear)] ?? 0;
+  return { full, size, worn: size < full, empty: !size, blocked: attitude === "hostile" };
+}
+
+/** Does this check ({ skill, tool }) use one of the faction's skills? */
+export function dieHelps(def, { skill = null, tool = null } = {}) {
+  const skills = def?.die?.skills ?? [];
+  return (!!skill && skills.includes(skill)) || (!!tool && skills.includes(TOOL_CHECK));
+}
+
+/** The faction feat: earned by a member with enough renown. Null if the faction has none. */
+export function featOf(def, { score = 0, member = false } = {}) {
+  return def?.feat ? { earned: member && score >= FEAT_RENOWN } : null;
+}
+
+/** With the feat, the die never wears out on the feat's own check. */
+export function isSteady(def, hero, { skill = null, tool = null } = {}) {
+  const s = def?.feat?.steady;
+  if (!s || !featOf(def, hero)?.earned) return false;
+  return s === TOOL_CHECK ? !!tool : s === skill;
+}
+
+/** After the roll: 1 or 2 wears the die down one size, and a 1 also costs a favour. */
+export function dieOutcome({ size, result, steady = false }) {
+  const shrinks = !steady && result <= 2;
+  const next = shrinks ? DIE_SIZES[DIE_SIZES.indexOf(size) - 1] ?? 0 : size;
+  return { shrinks, next, empty: !next, favour: !steady && result === 1 };
+}
+
+/** Write a used die on a copy of the hero's dice. */
+export function useDie(dice, { factionId, size, result, steady = false, skill = null, tool = null, id = simpleId() }) {
+  const out = normalizeDice(dice);
+  const o = dieOutcome({ size, result, steady });
+  out.used = true;
+  if (o.shrinks) out.wear[factionId] = (out.wear[factionId] ?? 0) + 1;
+  out.last = { id, factionId, size, result, next: o.next, favour: o.favour, skill, tool };
+  return { dice: out, outcome: o };
+}
+
+/** Record a used die in the history (mutates state). */
+export function recordDie(state, actorId, last, ctx = {}) {
+  if (!last?.id || state.history.some(h => h.kind === "die" && h.dieId === last.id)) return null;
+  return pushHistory(state, { ...stamp(ctx), kind: "die", dieId: last.id, factionId: last.factionId, target: actorId, heroName: ctx.heroName ?? "", from: last.size, to: last.next, result: last.result });
+}
+
+/** The heroes whose die a paid debt refills: { factionId, who } (who null = everyone), or null. */
+export function refillFor(entry, contacts = []) {
+  if (entry?.kind !== "debt" || entry.status !== "paid") return null;
+  const factionId = entry.with?.faction ?? contacts.find(c => c.id === entry.with?.contact)?.faction;
+  return factionId ? { factionId, who: entry.who?.length ? entry.who : null } : null;
+}
+
+/* ------------------------------------------------------------------ */
 /* Packs                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -156,6 +242,12 @@ export function validatePack(pack) {
     for (const k of ["allies", "rivals", "aliases"]) if (f[k] !== undefined && !Array.isArray(f[k])) errors.push(`${where}: ${k} must be a list`);
     checkLadder(f.ranks, `${where}.ranks`, errors);
     checkLadder(f.perks, `${where}.perks`, errors);
+    if (f.die !== undefined && f.die !== null && !(Array.isArray(f.die.skills) && f.die.skills.length && f.die.skills.every(x => typeof x === "string"))) errors.push(`${where}: die.skills must be a list of skill ids`);
+    if (f.feat) {
+      if (!f.die) errors.push(`${where}: a feat needs a die`);
+      if (!isText(f.feat.name) || !isText(f.feat.text)) errors.push(`${where}: feat needs a name and a text`);
+      if (f.feat.steady !== undefined && !f.die?.skills?.includes?.(f.feat.steady)) errors.push(`${where}: feat.steady must be one of the die's skills`);
+    }
   }
   for (const [i, f] of (pack.factions ?? []).entries()) {
     for (const k of ["allies", "rivals"]) for (const other of f?.[k] ?? []) {
@@ -192,7 +284,7 @@ export function normalizeFaction(f, source = "") {
   return {
     kind: "faction", group: null, epithet: null, motto: null, leader: null, base: null, plane: null,
     color: null, icon: null, img: null, notes: null, attitude: "indifferent", known: false,
-    allies: [], rivals: [], aliases: [], ranks: null, perks: null, missions: null,
+    allies: [], rivals: [], aliases: [], ranks: null, perks: null, missions: null, die: null, feat: null,
     ...f, source: f.source ?? source
   };
 }
@@ -402,6 +494,35 @@ export function setRenown(state, def, target, value, ctx = {}) {
   return changeRenown(state, def, target, clampRenown(value) - cur, ctx);
 }
 
+/** Change renown for several heroes at once (mutates). Returns [{ target, ...result }]. */
+export function changeRenownMany(state, def, targets, delta, ctxFor) {
+  return targets.map(target => ({ target, ...changeRenown(state, def, target, delta, ctxFor(target)) }));
+}
+
+/** Factions that still hold renown for the party as a whole. */
+export const partyRenownLeft = state => Object.entries(state?.factions ?? {}).filter(([, f]) => clampRenown(f?.party) > 0).map(([id]) => id);
+
+/**
+ * Hand the party's renown to these heroes and clear it (mutates): each ends with at least the party's score.
+ * Returns how many factions changed.
+ */
+export function sharePartyRenown(state, factions, targets, ctxFor) {
+  if (!targets.length) return 0;
+  let n = 0;
+  for (const def of factions) {
+    const s = state.factions[def.id];
+    const score = clampRenown(s?.party);
+    if (!score) continue;
+    for (const target of targets) {
+      const cur = heroScore(standingOf(state, def), target);
+      if (score > cur) changeRenown(state, def, target, score - cur, ctxFor(target));
+    }
+    s.party = 0;
+    n++;
+  }
+  return n;
+}
+
 export function setAttitude(state, def, attitude, ctx = {}) {
   if (!ATTITUDES.includes(attitude)) throw new Error(`Unknown attitude ${attitude}`);
   const s = slot(state, def);
@@ -585,7 +706,7 @@ export function whoLabel(entry, heroes) {
 
 /**
  * Everything one audience may see. gm=true: all of it. Players: known factions, known contacts, known entries;
- * GM notes stripped. heroes: [{id, name}] (the player characters).
+ * GM notes stripped. heroes: [{id, name, dice}] (the player characters; dice as normalizeDice gives them).
  */
 export function buildView(state, defs, { gm = false, heroes = [], lang = "en" } = {}) {
   const st = normalizeState(state);
@@ -596,6 +717,8 @@ export function buildView(state, defs, { gm = false, heroes = [], lang = "en" } 
       id: def.id, def, known: s.known, attitude: s.attitude, party: s.party,
       name: localText(def.name, lang), epithet: localText(def.epithet, lang), motto: localText(def.motto, lang),
       group: localText(def.group, lang), kind: def.kind, color: def.color,
+      die: def.die ? { skills: def.die.skills, lore: localText(def.die.lore, lang) } : null,
+      feat: def.feat ? { name: localText(def.feat.name, lang), text: localText(def.feat.text, lang), steady: def.feat.steady ?? null } : null,
       partyPerks: perksFor(s.party, perks).map(p => localText(p.text ?? p.name, lang)),
       recognized: recognized(s.party),
       heroes: heroes.map(h => {
@@ -604,6 +727,7 @@ export function buildView(state, defs, { gm = false, heroes = [], lang = "en" } 
         const rank = member ? rankFor(score, ranks) : null;
         const next = member ? nextRank(score, ranks) : null;
         return { id: h.id, name: h.name, score, member, rank: rank ? localText(rank.name, lang) : "", next: next ? { min: next.min, name: localText(next.name, lang) } : null,
+          die: dieOf(def, { score, member, attitude: s.attitude, wear: h.dice?.wear?.[def.id] }), feat: featOf(def, { score, member }),
           recognized: recognized(score), downtime: downtimeDays(score), perks: perksFor(score, perks).map(p => localText(p.text ?? p.name, lang)) };
       }),
       notes: gm ? s.notes : "", gmNotes: gm ? localText(def.notes, lang) : "", touched: s.touched,
@@ -631,14 +755,14 @@ const table = (cols, rows, none) => `| ${cols.join(" | ")} |\n|${cols.map(() => 
 /**
  * The GM page in Markdown (a Codex note when Planar Codex is installed). view = buildView(..., {gm: true}).
  * L: labels { title, intro, sections: {standing, contacts, ledger, history}, cols: {...}, attitude: {...},
- *   kind: {...}, status: {...}, party, none, yes, member, weight: n => string, history: entry => string }.
+ *   kind: {...}, status: {...}, party, none, yes, member, showParty, weight: n => string, history: entry => string }.
  */
 export function pageMarkdown(view, history, L) {
   const touched = view.factions.filter(f => f.touched || f.known || f.party || f.heroes.some(h => h.score || h.member));
   const standing = table(
-    [L.cols.faction, L.cols.attitude, L.cols.party, L.cols.heroes, L.cols.known],
+    [L.cols.faction, L.cols.attitude, ...(L.showParty === false ? [] : [L.cols.party]), L.cols.heroes, L.cols.known],
     touched.map(f => [
-      f.name, L.attitude[f.attitude], f.party,
+      f.name, L.attitude[f.attitude], ...(L.showParty === false ? [] : [f.party]),
       f.heroes.filter(h => h.score || h.member).map(h => `${h.name} ${h.score}${h.member ? ` (${h.rank || L.member})` : ""}`).join("; "),
       f.known ? L.yes : ""
     ]), L.none);

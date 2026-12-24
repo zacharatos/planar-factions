@@ -17,7 +17,7 @@ mkdirSync("dist/stage", { recursive: true });
 const stamped = stamp(manifest, { version, repo });
 writeFileSync("dist/module.json", JSON.stringify(stamped, null, 2) + "\n");
 writeFileSync("dist/stage/module.json", JSON.stringify(stamped, null, 2) + "\n");
-for (const item of ["scripts", "styles", "lang", "data", "README.md", "LICENSE", "CHANGELOG.md"]) {
+for (const item of ["scripts", "styles", "templates", "lang", "data", "README.md", "LICENSE", "CHANGELOG.md"]) {
   if (existsSync(item)) cpSync(item, `dist/stage/${item}`, { recursive: true });
 }
 const zip = spawnSync("zip", ["-r", "-q", "../module.zip", "."], { cwd: "dist/stage" });

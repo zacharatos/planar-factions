@@ -10,6 +10,9 @@ import { state, defs, view, heroes, importedPack, importPack, resetPack, local, 
 import * as act from "./actions.mjs";
 import { markdown, page, syncPage, historyLine } from "./page.mjs";
 import { showToPlayers } from "./rpc.mjs";
+import { pickHeroes } from "./pick.mjs";
+import { refill, wearDie, giveBackUse } from "./dice.mjs";
+import { dieBadge, dieSkills } from "./bits.mjs";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 const TABS = ["factions", "contacts", "ledger", "history", "pack"];
@@ -131,7 +134,20 @@ export class FactionsConsole extends ApplicationV2 {
       <select name="filter">${options(["all", "known", "active"], this.#filter, k => t(`Console.Filter.${k}`))}</select>
       <span class="pf-hint">${esc(t("Console.FactionsHint"))}</span></div>`;
     const list = [...groups.entries()].map(([g, list]) => `<h3 class="pf-sub">${esc(g)}</h3>${list.map((f, i) => this.#factionCard(f, all.indexOf(f))).join("")}`).join("");
-    return `${toolbar}${list || `<p class="pf-empty">${esc(t("Console.NoMatch"))}</p>`}${this.#addFactionForm()}`;
+    return `${toolbar}${this.#shareBanner()}${this.#usedDice(v)}${list || `<p class="pf-empty">${esc(t("Console.NoMatch"))}</p>`}${this.#addFactionForm()}`;
+  }
+
+  /** Only the heroes are tracked, but the party still holds renown from before: offer to hand it over. */
+  #shareBanner() {
+    const n = showParty() ? 0 : act.partyLeft().length;
+    return n ? `<div class="pf-card pf-share"><p>${esc(t("Console.PartyLeft", { n }))}</p>${btn("share-party", "fa-people-arrows", t("Console.ShareParty"), "", "primary")}</div>` : "";
+  }
+
+  /** Heroes who have used their faction die since their last Long Rest. */
+  #usedDice(v) {
+    if (!v.factions.some(f => f.die)) return "";
+    const used = heroes().filter(h => h.dice.used);
+    return used.length ? `<div class="pf-row"><span class="pf-hint">${esc(t("Console.DiceUsed"))}</span>${used.map(h => btn("give-use", "fa-rotate-left", h.name, `data-target="${h.id}"`, "", tip(t("Console.GiveUse")))).join("")}</div>` : "";
   }
 
   #factionCard(f, index) {
@@ -143,7 +159,8 @@ export class FactionsConsole extends ApplicationV2 {
       <span class="pf-swatch" style="background:${esc(color)}"></span>
       <div class="pf-who"><strong>${esc(f.name)}</strong>${f.epithet ? ` <small>${esc(f.epithet)}</small>` : ""}</div>
       <span class="pf-att a-${f.attitude}" ${tip(t(`Attitude.${f.attitude}`))}><i class="fa-solid ${ATTITUDE_ICON[f.attitude]}"></i></span>
-      ${showParty() ? `<span class="pf-score" ${tip(t("Console.PartyRenown"))}>${f.party}</span>` : ""}
+      ${showParty() ? `<span class="pf-score" ${tip(t("Console.PartyRenown"))}>${f.party}</span>`
+        : f.heroes.filter(h => h.score).map(h => `<span class="pf-chip" ${tip(h.name)}>${esc(h.name.split(" ")[0])} ${h.score}</span>`).join("")}
       ${members.length ? `<span class="pf-chip" ${tip(members.map(h => h.name).join(", "))}><i class="fa-solid fa-id-badge"></i> ${members.length}</span>` : ""}
       ${btn("known", f.known ? "fa-eye" : "fa-eye-slash", "", d, `icon ${f.known ? "on" : ""}`, tip(t(f.known ? "Console.KnownOn" : "Console.KnownOff")))}
       <i class="fa-solid ${open ? "fa-chevron-up" : "fa-chevron-down"} pf-caret"></i></header>`;
@@ -175,11 +192,14 @@ export class FactionsConsole extends ApplicationV2 {
         <td class="pf-scorecell"><input type="number" min="0" class="pf-num" data-renown="${h.id}" ${d} value="${h.score}">
           ${btn("award", "fa-minus", "", `${hd} data-delta="-1"`, "icon neg")}${btn("award", "fa-plus", "", `${hd} data-delta="1"`, "icon")}${btn("award", "fa-angles-up", "", `${hd} data-delta="2" data-award="mission"`, "icon", tip(t("Award.mission")))}</td>
         <td>${h.member ? esc(h.rank || "—") : `<span class="pf-hint">${esc(t("Console.NotMember"))}</span>`}${h.next ? `<br><small>${esc(t("Console.NextRank", { name: h.next.name, n: h.next.min }))}</small>` : ""}</td>
+        ${f.die ? `<td class="pf-scorecell">${h.die ? `${dieBadge(h.die)} ${btn("die-wear", "fa-arrow-down", "", hd, "icon", tip(t("Console.DieDown")))}${btn("die-fill", "fa-arrow-up", "", hd, "icon", tip(t("Console.DieFill")))}` : "—"}${h.feat?.earned ? ` <i class="fa-solid fa-award" ${tip(f.feat.name)}></i>` : ""}</td>` : ""}
         <td><small>${h.recognized ? `<i class="fa-solid fa-handshake" ${tip(t("Console.RecognizedHint", { n: RECOGNITION }))}></i> ` : ""}${h.downtime ? esc(t("Console.Downtime", { n: h.downtime })) : ""}</small>
           ${lvl ? `<br><small class="pf-hint" ${tip(t("Console.LevelRenownHint"))}>${esc(t("Console.LevelRenown", { n: levelRenown(lvl) }))}</small>` : ""}</td></tr>`;
     }).join("");
     const heroes = showHeroes() ? `<div class="pf-block"><h4>${esc(t("Console.Heroes"))}</h4>
-      ${heroRows ? `<table class="pf-grid"><thead><tr><th></th><th>${esc(t("Console.Member"))}</th><th>${esc(t("Console.Renown"))}</th><th>${esc(t("Console.Rank"))}</th><th></th></tr></thead><tbody>${heroRows}</tbody></table>` : `<p class="pf-hint">${esc(t("Console.NoHeroes"))}</p>`}</div>` : "";
+      ${heroRows ? `<div class="pf-row"><span class="pf-hint">${esc(t("Console.TookPart"))}</span>${awards("choose", `${d} data-target="choose"`)}</div>
+      ${dieSkills(f)}${f.feat ? `<p class="pf-dieskills"><i class="fa-solid fa-award"></i> <strong>${esc(f.feat.name)}</strong>: ${esc(f.feat.text)}</p>` : ""}
+      <table class="pf-grid"><thead><tr><th></th><th>${esc(t("Console.Member"))}</th><th>${esc(t("Console.Renown"))}</th><th>${esc(t("Console.Rank"))}</th>${f.die ? `<th>${esc(t("Dice.Label"))}</th>` : ""}<th></th></tr></thead><tbody>${heroRows}</tbody></table>` : `<p class="pf-hint">${esc(t("Console.NoHeroes"))}</p>`}</div>` : "";
     const missions = def.missions?.length || defs().missions.length;
     return `<div class="pf-card pf-faction open" data-card="${esc(f.id)}" style="--pf-color:${esc(color)}">${head}
       ${f.motto ? `<p class="pf-motto">${esc(f.motto)}</p>` : ""}
@@ -374,7 +394,21 @@ export class FactionsConsole extends ApplicationV2 {
           await act.reveal(fid, !f?.known);
           break;
         }
+        case "share-party": {
+          const ids = await pickHeroes(t("Console.SharePick"));
+          if (ids?.length) await act.shareParty(ids);
+          break;
+        }
+        case "give-use": await giveBackUse(game.actors.get(el.dataset.target)); break;
+        case "die-wear": await wearDie(el.dataset.target, fid, 1); break;
+        case "die-fill": await refill(el.dataset.target, fid); break;
         case "award": {
+          if (el.dataset.target === "choose") {
+            const award = t(`Award.${el.dataset.award}`);
+            const ids = await pickHeroes(`${local(defs().factions.find(x => x.id === fid)?.name)}: ${award}`);
+            if (ids?.length) await act.renownMany(fid, ids, Number(el.dataset.delta), { reason: this.#takeReason() || award });
+            break;
+          }
           const reason = this.#takeReason() || (el.dataset.award ? t(`Award.${el.dataset.award}`) : "");
           await act.renown(fid, el.dataset.target, Number(el.dataset.delta), { reason });
           break;

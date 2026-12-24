@@ -2,6 +2,20 @@
 
 All notable changes to this module. The format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
+## [0.3.0]
+
+### Added
+- **Faction dice.** A hero's own Renown with a faction gives that hero a die (1: d4, 3: d6, 10: d8, 25: d10, 50: d12; members one size bigger) for checks with the faction's skills. The skill and tool roll window gets a *Faction die* line that offers only what the rule allows: a known, not Hostile faction, a die that isn't empty, one use per Long Rest. On a 2 the die shrinks one size; on a 1 it shrinks and the faction asks a small favour, which the GM can add to the ledger from the chat card. Gaining Renown with the faction, or paying a debt to it, fills the die.
+- **Faction feats.** A member with Renown 3+ has the faction's feat: a short benefit in words, and one skill on which the die never wears down.
+- **A Factions tab on the character sheet** with that hero's Renown, ranks, dice, feats, perks and open debts. The GM can give Renown from there.
+- **"Who took part?"** Renown awards and `@Renown` buttons without a hero's name ask which heroes get it, everyone ticked.
+- A button that hands Renown recorded for the whole party over to the heroes.
+- Console: wear down or refill a die, give a use back. Settings: *Faction dice*, *Factions on the character sheet*.
+- Packs: `die` and `feat` per faction. API: `renownMany`, `refillDie`, `giveBackUse`.
+
+### Changed
+- **Renown is tracked for each hero by default** (*Track renown for*). A world that chose another option keeps it. `api.renown(faction, "party", n)` gives it to every hero while only the heroes are tracked.
+
 ## [0.2.0]
 
 ### Added

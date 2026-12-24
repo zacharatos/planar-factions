@@ -2,7 +2,7 @@
 // Every client reads; only the active GM's client writes, one write at a time.
 import { MODULE_ID, DEFAULT_PACK_PATH } from "./constants.mjs";
 import { setting, setSetting } from "./settings.mjs";
-import { validatePack, mergePacks, normalizeState, seedFromPack, localText, buildView, standingOf, pickLanguage } from "./util.mjs";
+import { validatePack, mergePacks, normalizeState, seedFromPack, localText, buildView, standingOf, pickLanguage, normalizeDice } from "./util.mjs";
 
 const clone = v => foundry.utils.deepClone(v);
 let defaultPack = null;
@@ -30,7 +30,12 @@ export async function loadDefaultPack() {
 export const importedPack = () => setting("pack");
 export const state = () => normalizeState(setting("state"));
 /** The active definitions. */
-export const defs = () => mergePacks(defaultPack, importedPack(), state().custom);
+export const defs = () => {
+  const d = mergePacks(defaultPack, importedPack(), state().custom);
+  // With the rule switched off, no faction has a die or a feat, so nothing shows them anywhere.
+  if (!setting("dice") || setting("track") === "party") for (const f of d.factions) f.die = f.feat = null;
+  return d;
+};
 export const factionDef = id => defs().factions.find(f => f.id === id) ?? null;
 /** The standing with one faction right now. */
 export const standingFor = def => standingOf(state(), def);
@@ -56,9 +61,9 @@ export const local = value => localText(value, textLang());
 /** The label for the current session ("S01"), stamped on every change. */
 export const session = () => setting("session") ?? "";
 
-/** Player characters, as {id, name, img} (characters owned by a player). */
+/** Player characters, as {id, name, img, dice} (characters owned by a player). */
 export function heroes() {
-  return game.actors.filter(a => a.type === "character" && a.hasPlayerOwner).map(a => ({ id: a.id, name: a.name, img: a.img }));
+  return game.actors.filter(a => a.type === "character" && a.hasPlayerOwner).map(a => ({ id: a.id, name: a.name, img: a.img, dice: normalizeDice(a.getFlag?.(MODULE_ID, "dice")) }));
 }
 
 /** What this client may see. */

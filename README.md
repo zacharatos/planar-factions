@@ -8,11 +8,14 @@ Built on the optional **Renown** rule of the 2024 *Dungeon Master's Guide*: a sc
 
 - **Standing with every faction.**
   - An **attitude** toward the party: Hostile, Indifferent or Friendly.
-  - **Renown** for the party as a whole, for each hero, or both (a world setting).
+  - **Renown** for each hero (default), for the party as a whole, or both (a world setting).
   - **Membership** per hero, with a **rank** from the faction's ladder and the **next rank** to aim for.
   - **Recognition** at renown 3+, the **perks** each threshold unlocks, the **downtime** needed for the next point (10 days × current renown), and the **level-based renown** a hero of that level would have.
   - Quick buttons for the DMG awards: +1 (advanced the group's interests), +2 (a mission for the group), +3 (a hugely significant quest), −1 (an offense).
   - Allies and rivals, leader, headquarters, motto, a mission table to roll on, and notes.
+- **Faction dice** (this module's own rule; a setting switches it off). Renown gives a hero a die for checks with that faction's skills: d4 at 1, d6 at 3, d8 at 10, d10 at 25, d12 at 50, one size bigger for members. Pick it in the skill or tool roll window, once per Long Rest. A 2 wears it down one size; a 1 wears it down and the faction asks a small favour. New Renown or a paid debt fills it again.
+- **Faction feats.** Members with Renown 3+ get the feat your pack gives the faction.
+- **On the character sheet.** A Factions tab with the hero's own Renown, ranks, dice, feats and debts.
 - **Contacts.** Name, faction, role, attitude, what they can offer, when the heroes met them. Drop an NPC actor to make one with its portrait and a link to the sheet.
 - **The ledger.** Debts (the heroes owe) and favours (owed to the heroes), with whom, which heroes or the whole party, what, how heavy (small, heavy, life and death), a due date and a status: open, called in, paid, broken, forgiven. Every status change is logged on the entry.
 - **Secrets stay secret.** Factions, contacts and ledger entries are hidden from the players until you show them. A debt can stay GM-only for good: someone believes the heroes owe them, and the heroes don't know it yet.
@@ -21,8 +24,8 @@ Built on the optional **Renown** rule of the 2024 *Dungeon Master's Guide*: a sc
 
   | Write | You get |
   |---|---|
-  | `@Faction[lamplighters]` | a chip with the faction's colour, attitude and party renown; click to open it |
-  | `@Renown[lamplighters +2]{lit the old quarter}` | a GM button: +2 renown for the party, with the reason |
+  | `@Faction[lamplighters]` | a chip with the faction's colour, attitude and renown; click to open it |
+  | `@Renown[lamplighters +2]{lit the old quarter}` | a GM button: +2 renown for the heroes who took part (it asks), or for the party (by setting), with the reason |
   | `@Renown[lamplighters +1 Ilka]` | the same for one hero (first name, or the full name in quotes) |
   | `@Attitude[the-gloom hostile]{they saw us}` | a GM button: set the attitude (hostile / indifferent / friendly) |
   | `@Debt[ferrymen Ilka w2]{the crossing toll}` | a GM button that adds the debt to the ledger (asks whether the players know); after that it shows the entry's status |
@@ -62,7 +65,9 @@ Enable **Planar Factions** in your world (Game Settings → Manage Modules). It 
 
 | Setting | What it does |
 |---|---|
-| Track renown for | The party and each hero (default), the party only, or each hero only |
+| Track renown for | Each hero only (default), the party only, or both |
+| Faction dice | Dice and feats on or off (needs Renown per hero) |
+| Factions on the character sheet | The Factions tab on or off |
 | Chat announcements | To the GM only (default), to everyone (only what the players know), or off |
 | Toolbar button for players | Players get the button that opens their Standing window |
 | Pack language | Faction names and pack text in English, Greek, or each user's language |
@@ -100,6 +105,8 @@ A pack is a JSON file:
       "ranks": [],
       "perks": [],
       "missions": [],
+      "die": { "skills": ["prc", "tool"], "lore": "A lamp burns in the right window.", "favour": "Trim the wicks on one street." },
+      "feat": { "name": "Night eyes", "steady": "prc", "text": "Once per Long Rest, find your way in the dark." },
       "notes": "GM-only notes"
     }
   ],
@@ -115,6 +122,7 @@ A pack is a JSON file:
 - Any text can be a plain string or `{ "en": …, "el": … }`.
 - `kind` is `faction`, `minor`, `power` or `other`; `group` (optional) heads the list the faction is shown under.
 - A faction's own `ranks`, `perks` and `missions` replace the pack's for that faction.
+- `die` (optional) lets the faction lend a die: `skills` are dnd5e skill ids, or `tool` for any tool check; `lore` shows in chat when it is rolled; `favour` is what they ask on a 1. `feat` (optional) needs a `die`; `steady` is the skill on which the die never wears down.
 - Ledger entries are with a `faction`, a `contact` (a pack contact id) or a `name`. `who` lists heroes by name (matched to the player characters when the entry is seeded); leave it empty for the party. `weight` is 1, 2 or 3.
 - **Export pack** in the console writes the imported pack (or an empty template). **Back up the state** saves everything recorded in this world.
 
@@ -126,6 +134,8 @@ pf.open();                                           // GM console (players: the
 pf.showToPlayers();                                  // open the Standing window on every player's screen
 await pf.renown("lamplighters", "party", 2, { reason: "lit the old quarter" });
 await pf.renown("lamplighters", actor.id, 1);
+await pf.renownMany("lamplighters", [actor.id], 2);
+await pf.refillDie(actor.id, "lamplighters");
 await pf.attitude("the-gloom", "hostile", { reason: "they saw us" });
 await pf.reveal("lamplighters");                     // show it to the players
 await pf.member("lamplighters", actor.id, true);
@@ -137,7 +147,7 @@ pf.view({ gm: false });                              // what the players see, as
 pf.markdown();                                       // the journal page as Markdown
 ```
 
-Changes run on the GM's client only.
+Changes run on the GM's client only. The one exception is a used faction die, which the player's client writes on its own actor.
 
 ## Notes
 

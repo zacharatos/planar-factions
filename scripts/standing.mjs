@@ -5,6 +5,7 @@ import { PALETTE, ATTITUDE_ICON } from "./constants.mjs";
 import { t } from "./i18n.mjs";
 import { setting } from "./settings.mjs";
 import { escapeHTML as esc, isOpenEntry, RECOGNITION } from "./util.mjs";
+import { dieBadge, dieSkills, featLine } from "./bits.mjs";
 import { view, defs, textLang, toggleLanguage } from "./state.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
@@ -86,19 +87,21 @@ export class StandingWindow extends ApplicationV2 {
       const heroes = f.heroes.filter(h => h.score || h.member).map(h => `<li class="${mine.has(h.id) ? "me" : ""}">
         <strong>${esc(h.name)}</strong> <span class="pf-score">${h.score}</span>
         ${h.member ? `<span class="pf-tag">${esc(h.rank || t("Common.Member"))}</span>` : ""}
+        ${dieBadge(h.die)}
         ${h.recognized ? `<i class="fa-solid fa-handshake" data-tooltip="${esc(t("Standing.RecognizedHint", { n: RECOGNITION }))}"></i>` : ""}
         ${h.next && mine.has(h.id) ? `<small>${esc(t("Console.NextRank", { name: h.next.name, n: h.next.min }))}</small>` : ""}
+        ${mine.has(h.id) ? featLine(f, h) : ""}
         ${mine.has(h.id) && h.perks.length ? `<ul class="pf-perks">${h.perks.map(p => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}</li>`).join("");
       return `<div class="pf-card pf-faction open" data-card="${esc(f.id)}" style="--pf-color:${esc(color)}">
         <header><span class="pf-swatch" style="background:${esc(color)}"></span>
           <div class="pf-who"><strong>${esc(f.name)}</strong>${f.epithet ? ` <small>${esc(f.epithet)}</small>` : ""}</div>
           <span class="pf-att a-${f.attitude}"><i class="fa-solid ${ATTITUDE_ICON[f.attitude]}"></i> ${esc(t(`Attitude.${f.attitude}`))}</span></header>
-        ${f.motto ? `<p class="pf-motto">${esc(f.motto)}</p>` : ""}
+        ${f.motto ? `<p class="pf-motto">${esc(f.motto)}</p>` : ""}${dieSkills(f)}
         ${party ? `<p><strong>${esc(t("Console.PartyRenown"))}:</strong> <span class="pf-score">${f.party}</span>${f.recognized ? ` <span class="pf-tag ok">${esc(t("Console.Recognized"))}</span>` : ""}</p>
           ${f.partyPerks.length ? `<ul class="pf-perks">${f.partyPerks.map(p => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}` : ""}
         ${hs && heroes ? `<ul class="pf-heroes">${heroes}</ul>` : ""}</div>`;
     }).join("");
-    return `<details class="pf-help"><summary><i class="fa-solid fa-circle-question"></i> ${esc(t("Standing.HelpTitle"))}</summary><p>${esc(t("Standing.Help", { n: RECOGNITION }))}</p></details>${cards}`;
+    return `<details class="pf-help"><summary><i class="fa-solid fa-circle-question"></i> ${esc(t("Standing.HelpTitle"))}</summary><p>${esc(t("Standing.Help", { n: RECOGNITION }))}</p>${v.factions.some(f => f.die) ? `<p>${esc(t("Dice.Help"))}</p>` : ""}</details>${cards}`;
   }
 
   #contacts(v) {

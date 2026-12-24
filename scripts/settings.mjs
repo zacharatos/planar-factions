@@ -18,9 +18,11 @@ export function registerSettings({ onState } = {}) {
   hidden("session", String, "", () => onState?.("session"));
   hidden("pageUuid", String, "");
 
-  world("track", String, "both", { choices: {
+  world("track", String, "heroes", { choices: {
     both: "PLANAR_FACTIONS.Settings.track.both", party: "PLANAR_FACTIONS.Settings.track.party", heroes: "PLANAR_FACTIONS.Settings.track.heroes"
   }, onChange: () => onState?.("settings") });
+  world("dice", Boolean, true, { onChange: () => onState?.("settings") });
+  world("sheetTab", Boolean, true, { onChange: () => onState?.("settings") });
   world("announce", String, "gm", { choices: {
     gm: "PLANAR_FACTIONS.Settings.announce.gm", players: "PLANAR_FACTIONS.Settings.announce.players", off: "PLANAR_FACTIONS.Settings.announce.off"
   } });

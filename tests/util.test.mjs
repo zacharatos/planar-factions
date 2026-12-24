@@ -6,7 +6,8 @@ import {
   localText, fold, slugify, findFaction, findContact, findHero, tokenize, parseRenown, parseAttitude, parseLedger,
   parseAttitudeWord, emptyState, normalizeState, standingOf, changeRenown, setRenown, setAttitude, setKnown, setMember,
   addContact, updateContact, removeContact, addEntry, updateEntry, setEntryStatus, removeEntry, sortLedger, seedFromPack,
-  addCustomFaction, removeCustomFaction, buildView, pageMarkdown, withLabel, whoLabel, escapeHTML, HISTORY_CAP, ranksOf
+  addCustomFaction, removeCustomFaction, buildView, pageMarkdown, withLabel, whoLabel, escapeHTML, HISTORY_CAP, ranksOf,
+  fullDie, dieOf, dieHelps, featOf, isSteady, dieOutcome, useDie, normalizeDice, recordDie, refillFor, changeRenownMany, partyRenownLeft, sharePartyRenown
 } from "../scripts/util.mjs";
 
 const base = JSON.parse(readFileSync(new URL("../data/default-pack.json", import.meta.url), "utf8"));
@@ -311,4 +312,92 @@ test("both languages have the EN/ΕΛ strings", async () => {
     const d = JSON.parse(readFileSync(new URL(`../lang/${lang}.json`, import.meta.url), "utf8")).PLANAR_FACTIONS;
     assert.ok(d.Console.Language && d.Settings.language.Name && d.Settings.language.World, lang);
   }
+});
+
+/* ---------------- faction dice ---------------- */
+
+const lamp = { id: "lamplighters", name: "The Lamplighters", die: { skills: ["prc", "tool"], lore: { en: "A lamp burns in the right window.", el: "Μια λάμπα καίει στο σωστό παράθυρο." } }, feat: { name: "Night eyes", text: "You never lose your way after dark.", steady: "prc" } };
+
+test("a die's size comes from the hero's own renown; members roll one size bigger", () => {
+  assert.deepEqual([0, 1, 2, 3, 9, 10, 24, 25, 49, 50, 99].map(n => fullDie(n)), [0, 4, 4, 6, 6, 8, 8, 10, 10, 12, 12]);
+  assert.deepEqual([0, 1, 3, 10, 25, 50].map(n => fullDie(n, true)), [0, 6, 8, 10, 12, 12]);
+  assert.equal(dieOf(lamp, { score: 0 }), null);
+  assert.equal(dieOf({ id: "x" }, { score: 5 }), null, "a faction without a die lends none");
+  assert.deepEqual(dieOf(lamp, { score: 3, wear: 1 }), { full: 6, size: 4, worn: true, empty: false, blocked: false });
+  assert.equal(dieOf(lamp, { score: 3, wear: 2 }).empty, true);
+  assert.equal(dieOf(lamp, { score: 3, wear: 9 }).size, 0);
+  assert.equal(dieOf(lamp, { score: 3, attitude: "hostile" }).blocked, true);
+});
+
+test("a die helps only with the faction's skills", () => {
+  assert.equal(dieHelps(lamp, { skill: "prc" }), true);
+  assert.equal(dieHelps(lamp, { skill: "ath" }), false);
+  assert.equal(dieHelps(lamp, { tool: "thief" }), true);
+  assert.equal(dieHelps({ die: { skills: ["prc"] } }, { tool: "thief" }), false);
+  assert.equal(dieHelps({ id: "x" }, { skill: "prc" }), false);
+});
+
+test("feats need membership and renown 3, and keep the die steady on one skill", () => {
+  assert.equal(featOf(lamp, { score: 9 }).earned, false);
+  assert.equal(featOf(lamp, { score: 2, member: true }).earned, false);
+  assert.equal(featOf(lamp, { score: 3, member: true }).earned, true);
+  assert.equal(featOf({ id: "x" }, { score: 9, member: true }), null);
+  assert.equal(isSteady(lamp, { score: 3, member: true }, { skill: "prc" }), true);
+  assert.equal(isSteady(lamp, { score: 3, member: true }, { tool: "thief" }), false);
+  assert.equal(isSteady(lamp, { score: 3 }, { skill: "prc" }), false);
+});
+
+test("a 1 or 2 wears the die down, a 1 costs a favour, a d4 empties", () => {
+  assert.deepEqual(dieOutcome({ size: 6, result: 3 }), { shrinks: false, next: 6, empty: false, favour: false });
+  assert.deepEqual(dieOutcome({ size: 6, result: 2 }), { shrinks: true, next: 4, empty: false, favour: false });
+  assert.deepEqual(dieOutcome({ size: 4, result: 1 }), { shrinks: true, next: 0, empty: true, favour: true });
+  assert.deepEqual(dieOutcome({ size: 6, result: 1, steady: true }), { shrinks: false, next: 6, empty: false, favour: false });
+  const before = normalizeDice({ wear: { lamplighters: 1, gone: 0 } });
+  const { dice } = useDie(before, { factionId: "lamplighters", size: 4, result: 1, id: "u1" });
+  assert.equal(dice.used, true);
+  assert.deepEqual(dice.wear, { lamplighters: 2 });
+  assert.deepEqual(before.wear, { lamplighters: 1 }, "the old value isn't touched");
+  const s = emptyState();
+  assert.ok(recordDie(s, "a1", dice.last, ctx({ heroName: "Ilka" })));
+  assert.equal(recordDie(s, "a1", dice.last, ctx()), null, "each use is recorded once");
+  assert.equal(s.history.length, 1);
+});
+
+test("paying a debt to a faction (or its contact) refills the dice of those who owed it", () => {
+  const e = { kind: "debt", status: "paid", with: { faction: "lamplighters" }, who: ["a1"] };
+  assert.deepEqual(refillFor(e), { factionId: "lamplighters", who: ["a1"] });
+  assert.deepEqual(refillFor({ ...e, who: [] }), { factionId: "lamplighters", who: null });
+  assert.deepEqual(refillFor({ ...e, with: { contact: "c1" } }, [{ id: "c1", faction: "gloom" }]).factionId, "gloom");
+  assert.equal(refillFor({ ...e, status: "forgiven" }), null);
+  assert.equal(refillFor({ ...e, kind: "favour" }), null);
+  assert.equal(refillFor({ ...e, with: { name: "someone" } }), null);
+});
+
+test("renown for several heroes, and handing the party's renown over", () => {
+  const s = emptyState(), d = defs(), f = def("lamplighters");
+  const res = changeRenownMany(s, f, ["a1", "a2"], 2, id => ctx({ defs: d }));
+  assert.deepEqual(res.map(r => [r.target, r.after]), [["a1", 2], ["a2", 2]]);
+  assert.equal(s.factions.lamplighters.party, 0);
+  s.factions.lamplighters.party = 3;
+  changeRenown(s, f, "a2", 3, ctx());
+  assert.deepEqual(partyRenownLeft(s), ["lamplighters"]);
+  assert.equal(sharePartyRenown(s, d.factions, [], () => ctx()), 0, "nobody ticked: nothing is lost");
+  assert.equal(sharePartyRenown(s, d.factions, ["a1", "a2"], () => ctx()), 1);
+  assert.equal(s.factions.lamplighters.heroes.a1.score, 3);
+  assert.equal(s.factions.lamplighters.heroes.a2.score, 5, "a higher score stays");
+  assert.deepEqual(partyRenownLeft(s), []);
+});
+
+test("packs may give a faction a die and a feat; the view carries each hero's own", () => {
+  const p = { schema: 1, id: "t", factions: [{ ...lamp, known: true }] };
+  assert.deepEqual(validatePack(p), []);
+  assert.ok(validatePack({ ...p, factions: [{ ...lamp, die: { skills: [] } }] }).length);
+  assert.ok(validatePack({ ...p, factions: [{ ...lamp, feat: { ...lamp.feat, steady: "ath" } }] }).some(e => e.includes("steady")));
+  assert.ok(validatePack({ ...p, factions: [{ ...lamp, feat: { name: "x" } }] }).some(e => e.includes("feat needs")));
+  const d = mergePacks(base, p), s = emptyState();
+  changeRenown(s, d.factions[0], "a1", 3, ctx());
+  const v = buildView(s, d, { lang: "el", heroes: [{ id: "a1", name: "Ilka", dice: normalizeDice({ wear: { lamplighters: 1 } }) }, { id: "a2", name: "Bram" }] });
+  assert.equal(v.factions[0].die.lore, "Μια λάμπα καίει στο σωστό παράθυρο.");
+  assert.equal(v.factions[0].heroes[0].die.size, 4);
+  assert.equal(v.factions[0].heroes[1].die, null, "no renown, no die: dice aren't shared");
 });

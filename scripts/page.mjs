@@ -14,6 +14,7 @@ export function historyLine(h) {
   const reason = h.reason ? ` — ${h.reason}` : "";
   switch (h.kind) {
     case "renown": return t("History.Renown", { who: who(h), faction: fac(h.factionId), from: h.from, to: h.to, delta: h.delta > 0 ? `+${h.delta}` : String(h.delta) }) + reason;
+    case "die": return t("History.Die", { who: who(h), faction: fac(h.factionId), die: `d${h.from}`, result: h.result, to: h.to ? `d${h.to}` : t("Dice.EmptyShort") });
     case "attitude": return t("History.Attitude", { faction: fac(h.factionId), from: t(`Attitude.${h.from}`), to: t(`Attitude.${h.to}`) }) + reason;
     case "known": return t(h.to ? "History.Revealed" : "History.Hidden", { faction: fac(h.factionId) });
     case "member": return t(h.to ? "History.Joined" : "History.Left", { who: who(h), faction: fac(h.factionId) }) + reason;
@@ -47,7 +48,7 @@ function buildMarkdown() {
     status: Object.fromEntries(LEDGER_STATUS.map(s => [s, t(`Status.${s}`)])),
     party: t("Common.Party"), none: t("Page.None"), yes: "✓", member: t("Common.Member"),
     weight: n => t(`Weight.${n}`),
-    history: historyLine
+    history: historyLine, showParty: setting("track") !== "heroes"
   };
   return pageMarkdown(view({ gm: true }), state().history, L);
 }

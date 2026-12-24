@@ -1,6 +1,7 @@
 // Journal buttons, for prep notes (any journal page, Planar Codex notes included):
 //   @Faction[athar]{label}                 a chip: the faction's name, the party's attitude and renown (GM), click to open
-//   @Renown[athar +2]{assigned mission}    GM button: +2 renown for the party; @Renown[athar +1 Lothrik] for one hero
+//   @Renown[athar +2]{assigned mission}    GM button: +2 renown for the heroes who took part (or for the party,
+//                                          by setting); add a hero's name for one hero
 //   @Attitude[harmonium hostile]{reason}   GM button: set the faction's attitude (hostile / indifferent / friendly)
 //   @Debt[shemeshka Nanouk w2]{what}       GM button: add "the heroes owe …" to the ledger (once); then shows its status
 //   @Favour[ring-givers]{what}             the same for "… owes the heroes"
@@ -10,6 +11,8 @@ import { MODULE_ID, PALETTE, ATTITUDE_ICON } from "./constants.mjs";
 import { t, info, warn } from "./i18n.mjs";
 import { escapeHTML as esc, parseRenown, parseAttitude, parseLedger, localText } from "./util.mjs";
 import { state, defs, local, textLang, standingFor } from "./state.mjs";
+import { setting } from "./settings.mjs";
+import { pickHeroes } from "./pick.mjs";
 import * as act from "./actions.mjs";
 
 const PATTERN = /@(Faction|Renown|Attitude|Debt|Favour|Favor|Ledger)\[([^\]\n]+)\](?:\{([^}\n]*)\})?/g;
@@ -61,13 +64,15 @@ function factionChip(raw, label) {
   const s = standingFor(def);
   const name = label || local(def.name);
   if (!game.user.isGM && !s.known) return plain(name);
-  const extra = game.user.isGM ? ` <span class="pf-score">${s.party}</span>` : "";
+  // Heroes only: the best score among them.
+  const score = setting("track") === "heroes" ? Math.max(0, ...Object.values(s.heroes).map(h => Number(h.score) || 0)) : s.party;
+  const extra = game.user.isGM ? ` <span class="pf-score">${score}</span>` : "";
   return el("a", "pf-ref pf-ref-faction", `<span class="pf-swatch" style="background:${esc(colorOf(def))}"></span>${esc(name)} <i class="fa-solid ${ATTITUDE_ICON[s.attitude]} a-${s.attitude}"></i>${extra}`,
     { pf: "faction", faction: def.id, tooltip: t(`Attitude.${s.attitude}`) });
 }
 
 function heroTarget(who) {
-  if (!who) return { target: "party", name: t("Common.Party") };
+  if (!who) return setting("track") === "heroes" ? { target: "choose", name: t("Common.Heroes") } : { target: "party", name: t("Common.Party") };
   const { ids, missing } = act.resolveHeroes([who]);
   if (missing.length || !ids.length) return null;
   return { target: ids[0], name: game.actors.get(ids[0])?.name ?? who };
@@ -164,6 +169,12 @@ async function onClick(a) {
   if (!gm) return;
   const usedText = a.classList.contains("used") ? `${t("Enricher.Again")} ` : "";
   if (d.pf === "renown") {
+    if (d.target === "choose") {
+      const ids = await pickHeroes(usedText + a.textContent.trim());
+      if (!ids?.length) return;
+      await act.renownMany(d.faction, ids, Number(d.delta), { reason: d.reason, source: d.source });
+      return markUsed(a);
+    }
     if (!await confirmed(usedText + a.textContent.trim())) return;
     await act.renown(d.faction, d.target, Number(d.delta), { reason: d.reason, source: d.source });
     markUsed(a);

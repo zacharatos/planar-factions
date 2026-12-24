@@ -4,10 +4,11 @@ import { MODULE_ID } from "./constants.mjs";
 import { t, info } from "./i18n.mjs";
 import { setting } from "./settings.mjs";
 import {
-  changeRenown, setRenown, setAttitude, setKnown, setMember, setNotes, addContact, updateContact, removeContact,
+  changeRenown, changeRenownMany, setRenown, sharePartyRenown, partyRenownLeft, setAttitude, setKnown, setMember, setNotes, addContact, updateContact, removeContact,
   addEntry, updateEntry, setEntryStatus, removeEntry, addCustomFaction, removeCustomFaction,
   findFaction, findContact, findHero, withLabel, missionsOf, escapeHTML as esc, localText
 } from "./util.mjs";
+import { refill, refillFromDebt } from "./dice.mjs";
 import { mutate, ctx, defs, factionDef, state, heroes, local, textLang, inWorldLanguage } from "./state.mjs";
 
 const need = id => {
@@ -52,17 +53,41 @@ function renownCard(def, target, res, reason, delta) {
 
 /* ---------------- factions ---------------- */
 
-/** Add (or with a negative delta, remove) renown. target: "party" or an actor id. */
+/**
+ * Add (or with a negative delta, remove) renown. target: "party" or an actor id.
+ * When only the heroes are tracked, "party" means every hero.
+ */
 export async function renown(factionId, target, delta, { reason = "", source = "" } = {}) {
+  if (target === "party" && setting("track") === "heroes") return renownMany(factionId, heroes().map(h => h.id), delta, { reason, source });
   const def = need(factionId);
   const res = await mutate((s, d) => changeRenown(s, def, target, delta, ctx({ reason, source, heroName: heroName(target), defs: d })));
+  if (res.after > res.before && target !== "party") await refill(target, def.id);
   announceRenown(def, target, res, reason);
   return res;
 }
 
+/** The same change for every hero who took part, in one go: one save, one chat card. */
+export async function renownMany(factionId, targets, delta, { reason = "", source = "" } = {}) {
+  const def = need(factionId);
+  if (!targets.length) return [];
+  const list = await mutate((s, d) => changeRenownMany(s, def, targets, delta, id => ctx({ reason, source, heroName: heroName(id), defs: d })));
+  const changed = list.filter(r => r.after !== r.before);
+  for (const r of changed) if (r.after > r.before) await refill(r.target, def.id);
+  if (!changed.length) return list;
+  const known = state().factions[def.id]?.known ?? def.known;
+  info("Notify.RenownMany", { who: changed.map(r => heroName(r.target)).join(", "), faction: local(def.name), delta: delta > 0 ? `+${delta}` : delta });
+  post(inWorldLanguage(() => changed.map((r, i) => renownCard(def, r.target, r, i === changed.length - 1 ? reason : "", r.after - r.before)).join("")), { publicMsg: known });
+  return list;
+}
+
+/** Factions that still hold renown for the whole party, and handing it to the heroes. */
+export const partyLeft = () => partyRenownLeft(state());
+export const shareParty = targets => mutate((s, d) => sharePartyRenown(s, d.factions, targets, id => ctx({ reason: t("Dice.SharedReason"), heroName: heroName(id), defs: d })));
+
 export async function renownTo(factionId, target, value, { reason = "" } = {}) {
   const def = need(factionId);
   const res = await mutate((s, d) => setRenown(s, def, target, value, ctx({ reason, heroName: heroName(target), defs: d })));
+  if (res.after > res.before && target !== "party") await refill(target, def.id);
   announceRenown(def, target, res, reason);
   return res;
 }
@@ -120,6 +145,7 @@ export async function entryStatus(id, status, { reason = "" } = {}) {
   const st = state();
   const e = st.ledger.find(x => x.id === id);
   if (e) {
+    await refillFromDebt(e);
     const html = inWorldLanguage(() => {
       const lang = textLang();
       const withName = withLabel(e, defs(), st, lang);

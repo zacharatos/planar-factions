@@ -7,11 +7,14 @@ import { FactionsConsole } from "./console.mjs";
 import { StandingWindow } from "./standing.mjs";
 import { registerEnrichers, registerClicks } from "./enrichers.mjs";
 import { schedulePageSync, syncPage, markdown } from "./page.mjs";
+import { registerDice, refill, giveBackUse } from "./dice.mjs";
+import { registerSheet, refreshSheets } from "./sheet.mjs";
 import * as act from "./actions.mjs";
 
 const refresh = () => {
   FactionsConsole.instance?.refreshSoon();
   StandingWindow.instance?.refreshSoon();
+  refreshSheets();
 };
 
 /** The GM gets the console, players the Standing window. */
@@ -20,6 +23,8 @@ const openForMe = () => (game.user.isGM ? FactionsConsole.open() : StandingWindo
 Hooks.once("init", () => {
   registerSettings({ onState: what => { refresh(); if (what === "language") ui.controls?.render?.(); } });
   registerEnrichers();
+  registerDice();
+  registerSheet();
   game.keybindings.register(MODULE_ID, "open", {
     name: "PLANAR_FACTIONS.Keybinding.Open",
     editable: [],
@@ -44,6 +49,9 @@ Hooks.once("ready", async () => {
     pack: () => importedPack(),
     view: opts => view(opts),
     renown: (faction, target, delta, opts) => act.renown(faction, target ?? "party", delta, opts),
+    renownMany: (faction, actorIds, delta, opts) => act.renownMany(faction, actorIds, delta, opts),
+    refillDie: (actorId, faction) => refill(actorId, faction),
+    giveBackUse: actorId => giveBackUse(game.actors.get(actorId)),
     attitude: (faction, value, opts) => act.attitude(faction, value, opts),
     reveal: (faction, known = true) => act.reveal(faction, known),
     member: (faction, actorId, on = true) => act.member(faction, actorId, on),
@@ -73,8 +81,8 @@ Hooks.on("getSceneControlButtons", controls => {
   };
 });
 
-// Names and portraits of heroes show in both windows.
-Hooks.on("updateActor", (actor, change) => { if (change?.name || change?.img || change?.ownership) refresh(); });
+// Names, portraits and dice of heroes show in both windows.
+Hooks.on("updateActor", (actor, change) => { if (change?.name || change?.img || change?.ownership || change?.flags?.[MODULE_ID]) refresh(); });
 Hooks.on("createActor", refresh);
 Hooks.on("deleteActor", refresh);
 Hooks.on("updateUser", refresh);

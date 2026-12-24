@@ -14,6 +14,9 @@ scripts/
   actions.mjs            one call per GM action (renown, attitude, reveal, member, contacts, ledger, missions) + chat posts
   console.mjs            GM console (ApplicationV2): Factions, Contacts, Ledger, History, Pack
   standing.mjs           the players' Standing window (ApplicationV2), read-only; also the GM's preview
+  dice.mjs               faction dice: the roll window's extra line, the result, Long Rest, refills (hooks of dnd5e)
+  sheet.mjs              the Factions tab on dnd5e's character sheet (template: templates/sheet-tab.hbs)
+  bits.mjs  pick.mjs     shared markup for dice and feats; the "Who took part?" window
   enrichers.mjs          @Faction @Renown @Attitude @Debt @Favour @Ledger, and the one click listener for them
   page.mjs               the journal page (a Planar Codex note when the Codex is active) and history sentences
   rpc.mjs                socket: GM -> players "open the Standing window"
@@ -30,6 +33,7 @@ There is no build step: Foundry loads `scripts/main.mjs` directly.
 ## How it fits together
 
 - **Who writes.** Only the GM's client writes, always through `mutate(fn)` (`state.mjs`): it clones the state, runs `fn(state, defs)`, saves the `state` setting and schedules the journal page. Writes are queued by `serial()`; never call `mutate()` or `serial()` inside a `serial()` block.
+- **Faction dice.** The size follows from the hero's renown (`dieOf`). What is worn or used lives in a flag on the hero's actor, `flags.planar-factions.dice = { used, wear: { [factionId]: sizes lost }, last }`, so a player's client can write it with no GM online. The active GM's client copies `last` into the history. The hooks are the skill and tool ones (`postBuildSkillRollConfig`, `rollSkillV2` and the tool pair): the general ability check hooks also fire for Initiative.
 - **Who reads.** Every client reads the `state` and `pack` settings. The players' side only ever goes through `buildView(..., { gm: false })`, which drops unknown factions, contacts and entries and every GM note.
 - **Definitions vs state.** The pack says what a faction *is*; the state says what the heroes have *done* with it. A faction with no entry in `state.factions` takes its starting attitude and `known` from the pack.
 - **Seeding.** Pack contacts and ledger entries are copied into the state once (ids `seed-<pack id>`), on `ready` and after an import. `state.seeded` remembers them, so a deleted seed isn't recreated.
@@ -93,6 +97,12 @@ Reload the browser (F5) after each change. Use a second browser logged in as a p
 - `@Attitude[x hostile]`: sets the attitude.
 - `@Debt[x Name w2]{what}`: click → *Add, the players know* / *GM only*; the button becomes a status chip; after a reload it is still a chip.
 - `@Ledger[seed-id]`: chip with status; GM click opens the console on the entry.
+
+**Faction dice** (a pack with `die` and `feat`; renown for a hero)
+- As that hero's player, roll one of the faction's skills: the window has *Faction die*. Pick it: the formula gains the die. After the roll a card names it. Roll again: the line says it is used. Another hero with no renown sees no line. Initiative and saves never show it.
+- Roll until a 1 or 2: the die shrinks on the sheet, in both windows and in the history. On a 1 the GM's card has a button that adds the debt; mark the debt *Paid*: the die is full.
+- Long Rest: the use comes back, the size doesn't. +1 renown: the die is full.
+- The sheet's Factions tab opens, redraws when renown changes, and the GM's +1 there works. Check it on every dnd5e version you support: it adds to `CharacterActorSheet.TABS` and `PARTS`.
 
 **Page**
 - After any change the page appears (with Planar Codex: a Codex note; without: "Planar Factions" folder, GM only) and updates ~2 s after each change. *Copy as Markdown* pastes the same.
